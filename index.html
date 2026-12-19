@@ -44,6 +44,7 @@
       --today-ring: #1d1d1b;
       --sun: #dc2626;
       --sat: #2563eb;
+      --hol-bg: #fdeceb;
       --me-bg: #fffbeb;
       /* v1.4: 초과근무 표시 */
       --ot-bg: #fff1e6; --ot-ink: #c2410c; --ot-border: #fdba74; --ot-strip: #f97316;
@@ -67,6 +68,7 @@
         --today-ring: #f2f1ec;
         --sun: #f87171;
         --sat: #60a5fa;
+        --hol-bg: #3a1c1c;
         --me-bg: #2a2618;
         --ot-bg: #3a2415; --ot-ink: #fdba74; --ot-border: #9a3412; --ot-strip: #f97316;
     }
@@ -91,6 +93,7 @@
             --today-ring: #f2f1ec;
             --sun: #f87171;
             --sat: #60a5fa;
+            --hol-bg: #3a1c1c;
             --me-bg: #2a2618;
         --ot-bg: #3a2415; --ot-ink: #fdba74; --ot-border: #9a3412; --ot-strip: #f97316;
       }
@@ -249,6 +252,9 @@
       font-weight: 700;
       text-align: center;
     }
+
+    /* 공휴일 날짜 제목은 빨간 글씨 */
+    .day-switcher-title.is-holiday { color: var(--sun); }
 
     .shift-group {
       display: flex;
@@ -418,14 +424,25 @@
       flex-shrink: 0;
     }
 
+    /* 공휴일 이름 배지 (달력 칸) — 이름이 길면 두 줄까지 */
     .hol-name {
-      font-size: 9px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      width: 100%;
+      box-sizing: border-box;
+      font-size: 8.5px;
+      line-height: 1.12;
+      letter-spacing: -0.2px;
       color: var(--sun);
-      font-weight: 600;
+      background: var(--hol-bg);
+      border-radius: 4px;
+      padding: 1px 1px;
+      font-weight: 700;
+      text-align: center;
       max-width: 100%;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      word-break: break-all;
     }
 
     .evt-name {
@@ -967,6 +984,7 @@
         <div class="setting-desc">
           구글 시트 <b>2026 함백산 근무표-내꺼 2</b> 를 그대로 읽어 오는 독립 웹사이트입니다. 피클 앱이 없어도 열립니다.
           여기서 적은 <b>개인 메모·내 이름·설정</b>은 이 기기의 브라우저에만 저장되고, 같은 주소를 여는 다른 사람에게는 보이지 않습니다.
+          <b>공휴일</b>은 2026~2028년 대한민국 법정 공휴일·대체공휴일을 달력에 빨간 날짜와 이름으로 자동 표시합니다(시트에 적힌 공휴일 이름이 있으면 그 이름을 먼저 씁니다).
         </div>
       </div>
     </div>
@@ -1085,6 +1103,14 @@
         const saved = Store.get(`t_alert_${dateKey}`);
         if (saved !== null) return saved;
         return (DAYS[dateKey] && DAYS[dateKey].e) ? DAYS[dateKey].e : "";
+      }
+
+      /* 그 날의 공휴일 이름: 시트 값(DAYS[날짜].h)이 있으면 시트 값, 없으면 내장 공휴일 표(2026~2028).
+         근무 배지(DAYS[날짜].m)는 건드리지 않고 이름만 찾는다. */
+      function getHoliday(dateKey) {
+        const core = window.ScheduleCore;
+        if (core && typeof core.holidayOf === "function") return core.holidayOf(dateKey, DAYS[dateKey]);
+        return (DAYS[dateKey] && DAYS[dateKey].h) ? DAYS[dateKey].h : "";
       }
 
       function getLogs() {
@@ -1228,7 +1254,8 @@
       function formatDateTitle(dateKey) {
         const [y, m, d] = dateKey.split("-").map(Number);
         const dow = WEEKDAYS[new Date(y, m - 1, d).getDay()];
-        const hol = DAYS[dateKey] && DAYS[dateKey].h ? ` · ${DAYS[dateKey].h}` : "";
+        const holName = getHoliday(dateKey);
+        const hol = holName ? ` · ${holName}` : "";
         const isToday = dateKey === todayKey ? " (오늘)" : "";
         return `${m}월 ${d}일 (${dow})${isToday}${hol}`;
       }
@@ -1269,6 +1296,7 @@
         prevDayBtn.disabled = idx <= 0;
         nextDayBtn.disabled = idx >= ALL_DATE_KEYS.length - 1;
         teamDayTitle.textContent = formatDateTitle(selectedDate);
+        teamDayTitle.classList.toggle("is-holiday", !!getHoliday(selectedDate));
 
         const me = getMe();
         const buckets = [
@@ -1379,7 +1407,7 @@
           const dateKey = `${ym}-${String(d).padStart(2, "0")}`;
           const dow = new Date(y, m - 1, d).getDay();
           const st = getMemberStatus(dateKey, me);
-          const hol = DAYS[dateKey] ? DAYS[dateKey].h : "";
+          const hol = getHoliday(dateKey);
           const alertText = getDayAlert(dateKey);
           const memo = getDayMemo(dateKey);
           const showMemo = getShowCalMemo();
@@ -1423,6 +1451,7 @@
             const hEl = document.createElement("div");
             hEl.className = "hol-name";
             hEl.textContent = hol;
+            hEl.title = hol;
             cell.appendChild(hEl);
           }
 
@@ -1507,9 +1536,13 @@
           const dow = WEEKDAYS[new Date(y, m - 1, d).getDay()];
           const th = document.createElement("th");
           const hasAlert = getDayAlert(dateKey).trim().length > 0;
+          const holName = getHoliday(dateKey);
           th.textContent = `${d}(${dow})${hasAlert ? "⚠️" : ""}`;
-          if (dow === "일") th.style.color = "var(--sun)";
-          if (dow === "토") th.style.color = "var(--sat)";
+          if (holName) {
+            th.style.color = "var(--sun)";
+            th.title = holName;
+          } else if (dow === "일") th.style.color = "var(--sun)";
+          else if (dow === "토") th.style.color = "var(--sat)";
           trH.appendChild(th);
         }
         thead.appendChild(trH);
